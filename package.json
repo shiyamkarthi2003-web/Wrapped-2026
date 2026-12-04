@@ -1,0 +1,19 @@
+{
+  "name": "unwrapped-soundstage",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "setup:ocr": "node scripts/setup-ocr.mjs",
+    "predev": "node scripts/setup-ocr.mjs",
+    "prebuild": "node scripts/setup-ocr.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "test:ocr": "node tests/ocr-browser.mjs"
+  },
+  "dependencies": {"gsap":"3.13.0", "three":"0.177.0", "tesseract.js":"6.0.1"},
+  "devDependencies": {"vite":"6.3.5", "playwright":"1.52.0"}
+}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">
+  <rect width="1600" height="1600" fill="#08090a"/>
+  <g font-family="Arial, sans-serif" fill="#f3f1df">
+    <text x="90" y="150" font-size="72" font-weight="bold">Wrapped 2022</text>
+    <text x="90" y="300" font-size="48" fill="#dfff00">Top Artists</text>
+    <text x="850" y="300" font-size="48" fill="#dfff00">Top Songs</text>
+    <g font-size="45">
+      <text x="90" y="410">1 The Weeknd</text><text x="850" y="410">1 Poppin</text>
+      <text x="90" y="510">2 Yeat</text><text x="850" y="510">2 icarus</text>
+      <text x="90" y="610">3 Mac Miller</text><text x="850" y="610">3 Here We Go... ...</text>
+      <text x="90" y="710">4 Tyler, The Cre...</text><text x="850" y="710">4 Glimpse of Us</text>
+      <text x="90" y="810">5 Kanye West</text><text x="850" y="810">5 Stylin'</text>
+    </g>
+    <text x="90" y="1040" font-size="45" fill="#dfff00">Minutes Listened</text>
+    <text x="850" y="1040" font-size="45" fill="#dfff00">Top Genre</text>
+    <text x="90" y="1150" font-size="80">27,988</text><text x="850" y="1150" font-size="80">Rap</text>
+    <text x="90" y="1470" font-size="26" fill="#999999">SYNTHETIC OCR FIXTURE. NOT THE ORIGINAL REFERENCE IMAGE.</text>
+  </g>
+</svg>

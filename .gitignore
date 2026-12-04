@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tools/
+test-results/
+.artifacts/
+tests/artifacts/
+public/ocr/
+*.log
