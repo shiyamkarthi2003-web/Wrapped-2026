@@ -91,10 +91,47 @@ async function fetchJsonSafe(urls, signal) {
   return null;
 }
 
+function deezerJsonp(url, signal) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || signal?.aborted) return resolve(null);
+    const cb = `__dz_cb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const script = document.createElement('script');
+    const cleanup = () => {
+      delete window[cb];
+      script.remove();
+    };
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, 6000);
+    window[cb] = (data) => {
+      window.clearTimeout(timer);
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      window.clearTimeout(timer);
+      cleanup();
+      resolve(null);
+    };
+    if (signal) {
+      signal.addEventListener('abort', () => {
+        window.clearTimeout(timer);
+        cleanup();
+        resolve(null);
+      }, { once: true });
+    }
+    script.src = `${url}${url.includes('?') ? '&' : '?'}output=jsonp&callback=${cb}`;
+    document.head.appendChild(script);
+  });
+}
+
 async function deezerArtistExact(name, recapContext = {}, signal, allowPrefix = false) {
   const cleanName = String(name || '').replace(/\.{2,}|…/g, '').trim();
   const q = encodeURIComponent(cleanName);
-  const json = await fetchJsonSafe([`/api/deezer/search/artist?q=${q}&limit=10`, `https://api.deezer.com/search/artist?q=${q}&limit=10`], signal);
+  const json =
+    (await fetchJsonSafe([`/api/deezer/search/artist?q=${q}&limit=10`], signal)) ||
+    (await deezerJsonp(`https://api.deezer.com/search/artist?q=${q}&limit=10`, signal));
   const target = normalizeKey(cleanName);
   if (!target || !json?.data?.length) return null;
 
