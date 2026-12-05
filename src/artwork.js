@@ -232,12 +232,43 @@ async function resolveWikiArtistExact(name, signal, allowPrefix = false) {
   return exact ? { page: exact, confidence: 'high' } : null;
 }
 
+async function itunesArtistFallback(name, signal) {
+  try {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=song&limit=10`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const target = normalizeName(name);
+    const hits = (json?.results || [])
+      .filter((r) => r.artworkUrl100 && normalizeName(r.artistName || '').includes(target))
+      .sort((a, b) => new Date(b.releaseDate || 0) - new Date(a.releaseDate || 0));
+    const best = hits[0] || (json?.results || []).find((r) => r.artworkUrl100);
+    if (!best?.artworkUrl100) return null;
+    return {
+      image: best.artworkUrl100.replace(/100x100bb/i, '1000x1000bb'),
+      imageCredit: 'iTunes Catalog',
+      artwork: {
+        status: 'matched',
+        confidence: 'medium',
+        matchedTitle: best.artistName || name,
+        matchedDescription: best.collectionName || 'Latest release artwork',
+        source: 'iTunes Catalog',
+        sourceUrl: best.artistViewUrl || best.trackViewUrl || '',
+        license: 'Catalog promotional artwork',
+        licenseUrl: '',
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function artistImage(name, recapContext = {}, signal, allowPrefix = false) {
   const dz = await deezerArtistExact(name, recapContext, signal, allowPrefix);
   if (dz) return dz;
 
   const match = await resolveWikiArtistExact(name, signal, allowPrefix);
-  if (!match) return null;
+  if (!match) return itunesArtistFallback(name, signal);
   const { page, confidence } = match;
   const meta = await fetchCommonsMeta(page.pageimage, signal);
   return {
@@ -613,7 +644,9 @@ export async function loadEnsemblePortraits({ signal } = {}) {
         (await deezerArtistExact(member.query, {}, signal, false).catch(() => null)) ||
         (await deezerArtistExact(member.name, {}, signal, false).catch(() => null)) ||
         (await wikipediaPortrait(member.query, signal)) ||
-        (await wikipediaPortrait(member.name, signal));
+        (await wikipediaPortrait(member.name, signal)) ||
+        (await itunesArtistFallback(member.query, signal)) ||
+        (await itunesArtistFallback(member.name, signal));
       return {
         name: member.name,
         role: member.role,
