@@ -444,24 +444,29 @@ function mainScene(id) {
   }
 
   if (id === 'albums') {
-    const items = data.albums || [];
-    return `<section class="scene tracks-stage">
-      <div class="tracks-copy">
+    const items = (data.albums || []).slice(0, 5);
+    return `
+      <div class="scene-heading tracks-heading">
         <p class="eyebrow motion">TOP ALBUMS</p>
         <h1 class="motion">Records you<br><em>lived inside.</em></h1>
-        <p class="support motion">${items.length === 1 ? 'One album stood out from your listening.' : `All ${items.length} albums from your recap, front and center.`}</p>
+        <p class="subcopy motion">${items.length === 1 ? 'One album stood out from your listening.' : `All ${items.length} albums from your recap, front and center.`}</p>
       </div>
-      <div class="track-list">${items.map((a, i) => `
-        <div class="track-row motion ${i === 0 ? 'lead' : ''}">
-          <div class="track-art">${artMarkup(a, 'album')}</div>
-          <div class="track-meta">
-            <span class="rank">${String(a.rank || i + 1).padStart(2, '0')}</span>
-            <strong>${escape(a.name)}</strong>
-            <span>${escape(a.artist || a.subtitle || 'Album')}</span>
-          </div>
-        </div>`).join('')}
-      </div>
-    </section>`;
+      <div class="track-vault">
+        ${items
+          .map(
+            (a, i) => `
+          <figure class="track-entity track-${i} motion" tabindex="0">
+            ${i === 0 ? '<div class="vinyl-disc" aria-hidden="true"></div>' : ''}
+            ${art(a, 'cover-image', i)}
+            <figcaption>
+              <span>${String(a.rank || i + 1).padStart(2, '0')}</span>
+              <b>${escape(a.name)}</b>
+              <small>${a.image ? escape(a.artist || 'Artwork verified') : a.uncertain ? 'Truncated · artwork unconfirmed' : 'Artwork unconfirmed'}</small>
+            </figcaption>
+          </figure>`,
+          )
+          .join('')}
+      </div>`;
   }
   if (id === 'genre') {
     const bars = Array.from({ length: 20 }, (_, i) => `<i style="--d:${(i * 0.08).toFixed(2)}s;--s:${35 + ((i * 29) % 60)}%"></i>`).join('');
@@ -645,8 +650,8 @@ function choreographScene(id, target) {
         .to(vinyl, { rotation: 360, duration: 11, ease: 'none' }, 0.65);
     }
   } else if (id === 'albums') {
-    tl.from('.tracks-copy .motion', { y: 40, opacity: 0, stagger: 0.1, duration: 0.85, ease: 'power3.out' }, 0.08)
-      .from('.track-row', { x: 45, opacity: 0, stagger: 0.09, duration: 0.8, ease: 'power3.out' }, 0.2);
+    tl.from('.tracks-heading .motion', { y: 40, opacity: 0, stagger: 0.1, duration: 0.85, ease: 'power3.out' }, 0.08)
+      .from('.track-entity', { y: 45, opacity: 0, scale: 0.94, stagger: 0.09, duration: 0.8, ease: 'power3.out' }, 0.2);
   } else if (id === 'genre') {
     tl.from('.genre-bars i', { scaleY: 0.08, opacity: 0, stagger: 0.03, duration: 0.85, ease: 'power2.out' }, 0.08)
       .from('.genre-echo', { scale: 1.5, opacity: 0, stagger: 0.16, duration: 1.2, ease: 'power2.out' }, 0.08)
