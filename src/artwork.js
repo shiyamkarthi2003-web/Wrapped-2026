@@ -591,13 +591,29 @@ export const ENSEMBLE_ARTISTS = [
 
 let ensembleCache = null;
 
+async function wikipediaPortrait(query, signal) {
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?origin=*&action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=900&format=json`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const pages = Object.values(json?.query?.pages || {});
+    const src = pages[0]?.thumbnail?.source;
+    return src ? { image: src, imageCredit: 'Wikipedia / Wikimedia Commons' } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadEnsemblePortraits({ signal } = {}) {
   if (ensembleCache) return ensembleCache;
   const results = await Promise.all(
     ENSEMBLE_ARTISTS.map(async (member) => {
       const hit =
         (await deezerArtistExact(member.query, {}, signal, false).catch(() => null)) ||
-        (await deezerArtistExact(member.name, {}, signal, false).catch(() => null));
+        (await deezerArtistExact(member.name, {}, signal, false).catch(() => null)) ||
+        (await wikipediaPortrait(member.query, signal)) ||
+        (await wikipediaPortrait(member.name, signal));
       return {
         name: member.name,
         role: member.role,

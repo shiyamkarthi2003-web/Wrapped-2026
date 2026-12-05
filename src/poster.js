@@ -291,6 +291,32 @@ function paintBackdrop(ctx, theme, data, phase = 0) {
   }
   ctx.restore();
 
+  // Subtle Spotify Wrapped-style concentric vinyl arcs & diagonal architectural accents
+  ctx.save();
+  ctx.strokeStyle = theme.primary;
+  for (let r = 1; r <= 5; r++) {
+    ctx.globalAlpha = 0.08 - r * 0.011;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(W - 140, 260, 180 + r * 95 + Math.sin(theta) * 12, 0, TAU);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(160, H - 320, 160 + r * 85 - Math.cos(theta) * 12, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = theme.secondary;
+  ctx.globalAlpha = 0.045;
+  ctx.lineWidth = 1.5;
+  for (let i = -2; i <= 4; i++) {
+    const offset = i * 320 + Math.sin(theta) * 24;
+    ctx.beginPath();
+    ctx.moveTo(offset, 0);
+    ctx.lineTo(offset + 680, H);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // Outer collector frame border
   const frameStroke = ctx.createLinearGradient(0, 0, W, H);
   frameStroke.addColorStop(0, theme.primary);
