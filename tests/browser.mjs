@@ -29,7 +29,7 @@ async function waitScene(page, id) {
 }
 
 async function jump(page, id) {
-  const labels = { opening: 'The opening signal', time: 'The time you gave', artists: 'Your sound universe', tracks: 'The replay vault', genre: 'Your genre universe', identity: 'The sound identity', final: 'The final reveal' };
+  const labels = { opening: 'The opening signal', time: 'The time you gave', artists: 'Your sound universe', tracks: 'The replay vault', genre: 'Your genre universe', identity: 'Your listening personality', aura: 'Your audio aura', milestones: 'Your year in milestones', final: 'The final reveal' };
   await page.getByRole('button', { name: labels[id], exact: true }).click();
   await waitScene(page, id);
 }
@@ -93,7 +93,7 @@ try {
     await page.locator('[data-action="example"]').click(); await waitScene(page, 'opening');
     assert.match(await page.locator('.header-center').innerText(), /2022/);
     assert.match(await page.locator('#scene').innerText(), /27,988/);
-    assert.equal(await page.locator('.chapter-segment').count(), 7);
+    assert.equal(await page.locator('.chapter-segment').count(), 9);
     await jump(page, 'artists');
     const artists = await page.locator('.artist-entity figcaption b').allTextContents();
     assert.deepEqual(artists, ['The Weeknd', 'Yeat', 'Mac Miller', 'Tyler, The Cre...', 'Kanye West']);
@@ -198,7 +198,13 @@ try {
       const buffer = process.env.REFERENCE_SCREENSHOT ? await readFile(process.env.REFERENCE_SCREENSHOT) : await syntheticScreenshot(page);
       if (!process.env.REFERENCE_SCREENSHOT) await writeFile(path.join(artifactDir, 'synthetic-2022-ocr-fixture.png'), buffer);
       await page.locator('#screenshot-input').setInputFiles({ name: '2022-statistics.png', mimeType: 'image/png', buffer });
-      await page.waitForFunction(() => document.querySelector('#scene.scene-opening'), undefined, { timeout: 120000 });
+      await page.locator('#upload-raw-text').waitFor({ state: 'visible', timeout: 120000 });
+      const extractedText = await page.locator('#upload-raw-text').inputValue();
+      assert.match(extractedText, /The Weeknd/);
+      assert.match(extractedText, /Poppin/);
+      assert.match(extractedText, /27,988/);
+      await page.locator('#upload-text-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.querySelector('#scene.scene-opening'), undefined, { timeout: 60000 });
       assert.match(await page.locator('#scene').innerText(), /27,988/);
       assert.match(await page.locator('.header-center').innerText(), /2022/);
       await page.locator('[data-action="review"]').click();

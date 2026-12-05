@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chaptersFor, deriveStats, exampleRecap, normalizeRecap, parseOcrText } from '../src/data.js';
+import { chaptersFor, deriveStats, exampleRecap, formatRecapAsText, normalizeRecap, parseOcrText } from '../src/data.js';
 
 test('2022 example keeps source names and exactly derives listening duration', () => {
   const data = exampleRecap();
@@ -16,7 +16,7 @@ test('2022 example keeps source names and exactly derives listening duration', (
   assert.equal(data.artists[3].uncertain, true);
   assert.equal(data.tracks[2].name, 'Here We Go... ...');
   assert.ok(data.tracks.every((item) => !item.artist && !item.album));
-  assert.deepEqual(chaptersFor(data), ['opening', 'time', 'artists', 'tracks', 'genre', 'identity', 'final']);
+  assert.deepEqual(chaptersFor(data), ['opening', 'time', 'artists', 'tracks', 'genre', 'identity', 'aura', 'milestones', 'final']);
 });
 
 test('missing values remain missing; no current year, artists, genre, or minutes are invented', () => {
@@ -100,4 +100,15 @@ test('thousands separators do not turn a listening total into the last three dig
     assert.equal(parseOcrText(`You listened for ${value} minutes`).minutes, 27988);
     assert.equal(parseOcrText(`Minutes Listened\n${value}`).minutes, 27988);
   }
+});
+
+test('formatRecapAsText round-trips extracted statistics cleanly for user corrections', () => {
+  const source = exampleRecap();
+  const formatted = formatRecapAsText(source);
+  const parsed = parseOcrText(formatted);
+  assert.equal(parsed.year, 2022);
+  assert.equal(parsed.minutes, 27988);
+  assert.equal(parsed.genre, 'Rap');
+  assert.deepEqual(parsed.artists.map((a) => a.name), source.artists.map((a) => a.name));
+  assert.deepEqual(parsed.tracks.map((t) => t.name), source.tracks.map((t) => t.name));
 });

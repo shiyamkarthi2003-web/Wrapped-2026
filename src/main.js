@@ -1,9 +1,17 @@
 import { gsap } from 'gsap';
-import { exampleRecap, normalizeRecap, deriveStats, chaptersFor, parseOcrText } from './data.js';
+import { derivePersonality, exampleRecap, formatRecapAsText, normalizeRecap, deriveStats, chaptersFor, parseOcrText } from './data.js';
 import { extractScreenshot } from './extract.js';
 import { discoverArtwork, ENSEMBLE_ARTISTS, loadEnsemblePortraits, searchAlbumCandidates, searchArtistCandidates, searchTrackCandidates } from './artwork.js';
 import { createStage } from './stage.js';
-import { createPoster, downloadBlob } from './poster.js';
+import {
+  createPoster,
+  downloadBlob,
+  POSTER_CHAPTERS,
+  POSTER_THEMES,
+  preloadPosterImages,
+  recordAnimatedPoster,
+  renderPosterFrame,
+} from './poster.js';
 import { mountCrop } from './crop.js';
 import { createAmbientAudio } from './audio.js';
 import { mountTracksPage, mountAlbumsPage, stopCatalogAudio } from './catalogPages.js';
@@ -41,7 +49,9 @@ const labels = {
   artists: 'Your sound universe',
   tracks: 'The replay vault',
   genre: 'Your genre universe',
-  identity: 'The sound identity',
+  identity: 'Your listening personality',
+  aura: 'Your audio aura',
+  milestones: 'Your year in milestones',
   final: 'The final reveal',
 };
 
@@ -51,8 +61,10 @@ const descriptions = {
   artists: 'The voices that became your world.',
   tracks: 'Some songs were worth coming back to.',
   genre: 'The energy running through it all.',
-  identity: 'A fingerprint only your music could make.',
-  final: 'All of it. Unmistakably you.',
+  identity: 'Your listening archetype, shaped by your year.',
+  aura: 'The moods and colors behind every track.',
+  milestones: 'The numbers that defined your sound.',
+  final: 'Everything you lived, in one place.',
 };
 
 let data = exampleRecap();
@@ -446,19 +458,62 @@ function mainScene(id) {
   }
 
   if (id === 'identity') {
+    const p = derivePersonality(data);
     return `
       <div class="identity-copy">
-        <p class="eyebrow motion">THE SOUND IDENTITY</p>
-        <h1 class="motion">Nobody listens<br><em>quite like you.</em></h1>
-        <p class="subcopy motion">Your artists. Your tracks. Your time.<br>One original visual fingerprint.</p>
+        <p class="eyebrow motion">YOUR LISTENING PERSONALITY</p>
+        <h1 class="motion">${escape(p.archetype)}</h1>
+        <p class="subcopy motion">${escape(p.summary)}</p>
         <div class="identity-meta motion">
           <span>${year}</span>
-          <span>${escape(data.genre || 'YOUR SOUND')}</span>
+          <span>${escape(p.code)}</span>
           <span>${data.minutes != null ? data.minutes.toLocaleString() + ' MIN' : 'YOUR MUSIC'}</span>
         </div>
       </div>
-      <div class="identity-fingerprint motion">${fingerprintSvg(data)}</div>
-      <div class="fingerprint-label motion">GENERATED FROM YOUR LISTENING DATA<br><span>A visual signature, never a made-up statistic.</span></div>`;
+      <div class="personality-card motion">
+        <span class="personality-badge">${escape(p.code)}</span>
+        <div class="personality-orb" aria-hidden="true"><i></i><i></i></div>
+        <div class="personality-traits">${p.traits.map((t) => `<span>${escape(t)}</span>`).join('')}</div>
+      </div>`;
+  }
+
+  if (id === 'aura') {
+    const p = derivePersonality(data);
+    return `
+      <div class="aura-stage">
+        <div class="aura-orbs" aria-hidden="true">
+          <div class="aura-sphere aura-a"></div>
+          <div class="aura-sphere aura-b"></div>
+          <div class="aura-sphere aura-c"></div>
+        </div>
+        <div class="aura-copy">
+          <p class="eyebrow motion">YOUR AUDIO AURA</p>
+          <h1 class="motion">${escape(p.moods[0])} <em>&amp; ${escape(p.moods[1])}</em></h1>
+          <p class="subcopy motion">The two defining moods of your ${year} listening rotation.</p>
+          <div class="aura-pills motion">
+            <span>${escape(data.genre || 'YOUR SOUND')}</span>
+            <span>${escape(p.moods[0])}</span>
+            <span>${escape(p.moods[1])}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (id === 'milestones') {
+    const daily = data.minutes != null ? Math.max(1, Math.round(data.minutes / 365)) : null;
+    return `
+      <div class="milestones-stage">
+        <div class="milestones-head">
+          <p class="eyebrow motion">YOUR YEAR IN MILESTONES</p>
+          <h1 class="motion">The numbers<br><em>you lived by.</em></h1>
+        </div>
+        <div class="milestones-grid">
+          <div class="milestone-card motion"><span>TOTAL HOURS</span><b>${stats ? `${stats.hours.toLocaleString()}h ${stats.remainingMinutes}m` : '—'}</b></div>
+          <div class="milestone-card motion"><span>DAILY AVERAGE</span><b>${daily != null ? `${daily} MIN / DAY` : '—'}</b></div>
+          <div class="milestone-card motion"><span>#1 ARTIST</span><b>${escape(data.artists?.[0]?.name || '—')}</b></div>
+          <div class="milestone-card motion"><span>#1 TRACK</span><b>${escape(data.tracks?.[0]?.name || '—')}</b></div>
+        </div>
+      </div>`;
   }
 
   const finalVisuals = [
@@ -575,20 +630,13 @@ function choreographScene(id, target) {
       .to('.genre-echo:not(.genre-echo-2)', { scale: 1.12, opacity: 0.65, duration: 2.0, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 1.2)
       .to('.genre-echo-2', { scale: 1.24, opacity: 0.35, duration: 2.0, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 1.5);
   } else if (id === 'identity') {
-    const paths = target.querySelectorAll('.fp-curve');
-    const spokes = target.querySelectorAll('.fp-spoke');
-    paths.forEach((p) => {
-      const len = p.getTotalLength?.() || 1200;
-      gsap.set(p, { strokeDasharray: len, strokeDashoffset: len });
-    });
-    tl.from(motion, { z: -180, y: 50, opacity: 0, stagger: 0.16, duration: 1.3, ease: 'power3.out' }, 0.12)
-      .from(spokes, { scale: 0.15, opacity: 0, transformOrigin: '240px 240px', stagger: { each: 0.02, from: 'random' }, duration: 0.9, ease: 'back.out(1.6)' }, 0.25)
-      .to(paths, { strokeDashoffset: 0, duration: 1.9, stagger: 0.2, ease: 'power2.inOut' }, 0.3)
-      .from('.fp-node', { scale: 0, opacity: 0, transformOrigin: 'center', stagger: 0.1, duration: 0.7, ease: 'back.out(2)' }, 1.0)
-      .to('.fp-curves', { rotation: 360, transformOrigin: '240px 240px', duration: 36, ease: 'none' }, 1.5)
-      .to('.fp-orbit', { rotation: -360, transformOrigin: '240px 240px', duration: 28, ease: 'none' }, 1.5)
-      .to('.fp-spokes', { rotation: 180, transformOrigin: '240px 240px', duration: 42, ease: 'none' }, 1.5)
-      .to('.fp-core', { scale: 1.4, transformOrigin: '240px 240px', duration: 1.4, yoyo: true, repeat: 5, ease: 'sine.inOut' }, 1.4);
+    tl.from(motion, { z: -160, y: 42, opacity: 0, stagger: 0.14, duration: 1.0, ease: 'power3.out' }, 0.1)
+      .to('.personality-orb i', { scale: 1.15, duration: 2.2, stagger: 0.4, yoyo: true, repeat: 4, ease: 'sine.inOut' }, 0.6);
+  } else if (id === 'aura') {
+    tl.from(motion, { z: -140, y: 38, opacity: 0, stagger: 0.14, duration: 1.0, ease: 'power3.out' }, 0.1)
+      .to('.aura-sphere', { x: (i) => (i % 2 ? 28 : -28), y: (i) => (i % 2 ? -22 : 22), scale: 1.1, duration: 3.4, stagger: 0.3, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 0.3);
+  } else if (id === 'milestones') {
+    tl.from(motion, { z: -120, y: 36, scale: 0.94, opacity: 0, stagger: 0.1, duration: 0.85, ease: 'power3.out' }, 0.08);
   } else {
     tl.from('.final-portrait', { z: -320, x: (i) => (i % 2 ? 90 : -90), opacity: 0, stagger: 0.12, duration: 1.4, ease: 'power3.out' }, 0.14)
       .from(target.querySelectorAll('.final-copy .motion'), { z: -200, y: 50, opacity: 0, stagger: 0.12, duration: 1.35, ease: 'power3.out' }, 0.16);
@@ -604,6 +652,16 @@ function story(recap = data, start = 0) {
   data = normalizeRecap(recap);
   sceneIndex = start;
   paused = false;
+  audio.start().then((active) => {
+    const btn = document.querySelector('[data-action="audio"]');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(active));
+      btn.setAttribute('aria-label', active ? 'Mute ambient sound' : 'Play ambient sound');
+      btn.innerHTML = icon(active ? 'soundOn' : 'soundOff');
+    }
+    const hint = document.querySelector('.keyboard-hint span:last-child');
+    if (hint) hint.textContent = active ? 'SOUND ON' : 'SOUND MUTED';
+  });
   app.innerHTML = `<div class="soundstage">
     ${shellHeader(true)}
     <canvas id="stage" aria-hidden="true"></canvas>
@@ -958,6 +1016,48 @@ function readFile(file) {
   });
 }
 
+function buildCorrectedUploadRecap(rawText, previous = data) {
+  const parsed = parseOcrText(rawText);
+  for (const group of ['artists', 'tracks', 'albums']) {
+    const prevList = previous?.[group] || [];
+    parsed[group] = parsed[group].map((item) => {
+      const prev = prevList.find((p) => p.rank === item.rank);
+      if (prev && prev.name !== item.name && !/\.\.\.|…/.test(item.name)) {
+        return { ...item, rawName: prev.rawName || prev.name, confirmed: true, uncertain: false };
+      }
+      return prev ? { ...item, rawName: prev.rawName || item.rawName, image: prev.name === item.name ? prev.image : null, artwork: prev.name === item.name ? prev.artwork : item.artwork } : item;
+    });
+  }
+  return normalizeRecap({
+    ...parsed,
+    sourceImage: previous?.sourceImage || null,
+    featuredPortrait: previous?.featuredPortrait || null,
+    source: { kind: 'upload', label: 'Uploaded screenshot', rawText: String(rawText || '') },
+  });
+}
+
+function openUploadTextReview(extracted) {
+  const formatted = formatRecapAsText(extracted);
+  const hasUncertain = ['artists', 'tracks', 'albums'].some((g) => (extracted[g] || []).some((x) => x.uncertain));
+  openDialog(
+    `<p class="eyebrow">EXTRACTED FROM YOUR SCREENSHOT</p>
+     <h2>Review &amp; edit <em>your text.</em></h2>
+     <p class="dialog-intro">Check the extracted details below in text format. Fix any truncated or misspelled names, minutes, or genre, then launch your Wrapped session.</p>
+     ${hasUncertain ? '<p class="candidate-status">Some names look truncated or uncertain in the screenshot. You can complete them directly in the text box below.</p>' : ''}
+     ${extracted.sourceImage ? `<details><summary>View uploaded screenshot</summary><img class="source-preview" src="${escape(extracted.sourceImage)}" alt="Uploaded listening statistics screenshot" /></details>` : ''}
+     <form id="upload-text-form">
+       <textarea id="upload-raw-text" name="rawText" rows="13">${escape(formatted)}</textarea>
+       <p id="upload-text-error" class="candidate-status" hidden></p>
+       <div class="manual-actions">
+         <button class="primary" type="submit">${icon('spark')} Launch Wrapped session</button>
+         <button class="secondary-button" type="button" data-action="upload-to-fields">Open field-by-field editor</button>
+         <button class="text-button" type="button" data-action="close">Cancel</button>
+       </div>
+     </form>`,
+    'manual-dialog',
+  );
+}
+
 async function upload(file) {
   if (!file) return;
   uploadController?.abort();
@@ -984,12 +1084,9 @@ async function upload(file) {
       },
     });
     if (controller.signal.aborted || controller !== uploadController) return;
-    $('#processing-status').textContent = 'Matching verified artist imagery…';
-    data = await discoverArtwork(extracted, { signal: controller.signal }).catch(() => extracted);
-    if (controller.signal.aborted || controller !== uploadController) return;
-    closeDialog();
-    story(data);
-    toast('Your story is ready. Use Your source to review anything uncertain.');
+    data = extracted;
+    openUploadTextReview(extracted);
+    toast('Screenshot read! Review or edit the extracted text, then launch your Wrapped.');
   } catch (error) {
     if (error.name === 'AbortError' || controller.signal.aborted || controller !== uploadController) return;
     openDialog(
@@ -1002,13 +1099,15 @@ async function upload(file) {
   }
 }
 
+let posterTheme = 'acid';
+
 async function download(share = false) {
   const btn = $(`[data-action="${share ? 'share' : 'download'}"]`);
   if (btn) btn.disabled = true;
   toast('Rendering your high-resolution poster…');
   try {
     const title = share ? labels[chaptersFor(data)[sceneIndex]] : 'Your year, amplified';
-    const blob = await createPoster(data, title);
+    const blob = await createPoster(data, title, posterTheme);
     const name = `unwrapped-${data.year || 'your-year'}${share ? '-' + chaptersFor(data)[sceneIndex] : ''}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     if (share && navigator.canShare?.({ files: [file] })) {
@@ -1024,123 +1123,253 @@ async function download(share = false) {
   }
 }
 
-function shareSummaryText(recap) {
+let activeShareBlob = null;
+let activeShareUrl = null;
+let activeShareChapter = 'final';
+let shareRafId = 0;
+
+function shareSummaryText(recap, chapterId = 'final') {
   const parts = [];
-  if (recap.minutes != null) parts.push(`${recap.minutes.toLocaleString()} minutes listened`);
-  if (recap.artists?.[0]) parts.push(`#1 Artist: ${recap.artists[0].name}`);
-  if (recap.tracks?.[0]) parts.push(`#1 Song: ${recap.tracks[0].name}`);
-  if (recap.genre) parts.push(`Top Genre: ${recap.genre}`);
+  if (chapterId === 'opening' && recap.minutes != null) parts.push(`${recap.minutes.toLocaleString()} minutes had a sound`);
+  else if (chapterId === 'time' && recap.minutes != null) {
+    const s = deriveStats(recap.minutes);
+    parts.push(`${s.hours.toLocaleString()} hrs ${s.remainingMinutes} mins of music`);
+  } else if (chapterId === 'artists' && recap.artists?.length) {
+    parts.push(`Top Artists: ${recap.artists.slice(0, 3).map((a) => `#${a.rank} ${a.name}`).join(', ')}`);
+  } else if (chapterId === 'tracks' && recap.tracks?.length) {
+    parts.push(`Replay Vault: ${recap.tracks.slice(0, 3).map((t) => `#${t.rank} ${t.name}`).join(', ')}`);
+  } else if (chapterId === 'genre' && recap.genre) {
+    parts.push(`Top Genre: ${recap.genre.toUpperCase()}`);
+  } else {
+    if (recap.minutes != null) parts.push(`${recap.minutes.toLocaleString()} minutes listened`);
+    if (recap.artists?.[0]) parts.push(`#1 Artist: ${recap.artists[0].name}`);
+    if (recap.tracks?.[0]) parts.push(`#1 Song: ${recap.tracks[0].name}`);
+    if (recap.genre) parts.push(`Top Genre: ${recap.genre}`);
+  }
   return `My ${recap.year || 'Music'} Unwrapped Soundstage — ${parts.join(' · ')} #Unwrapped`;
 }
 
-let activeShareBlob = null;
-let activeShareUrl = null;
+const socialBadges = {
+  whatsapp: '<span class="social-dot" style="background:#25d366">WA</span>',
+  x: '<span class="social-dot" style="background:#ffffff;color:#0a0c09">𝕏</span>',
+  facebook: '<span class="social-dot" style="background:#1877f2">f</span>',
+  linkedin: '<span class="social-dot" style="background:#0a66c2">in</span>',
+  telegram: '<span class="social-dot" style="background:#2aabee;color:#08161f">TG</span>',
+  reddit: '<span class="social-dot" style="background:#ff4500">r/</span>',
+  instagram: '<span class="social-dot" style="background:linear-gradient(135deg,#f58529,#dd2a7b,#8134af)">IG</span>',
+  native: '<span class="social-dot" style="background:var(--acid);color:#0a0c09">↗</span>',
+};
 
 async function shareDialog() {
-  const chapterTitle = labels[chaptersFor(data)[sceneIndex]] || 'Your year, amplified';
-  const summary = shareSummaryText(data);
+  if (shareRafId) cancelAnimationFrame(shareRafId);
+  const availableIds = chaptersFor(data);
+  const currentId = availableIds[sceneIndex] || 'final';
+  activeShareChapter = currentId;
+
+  const chapterTabs = POSTER_CHAPTERS.filter((c) => availableIds.includes(c.id))
+    .map(
+      (c) =>
+        `<button type="button" class="pill-tab chapter-pill ${activeShareChapter === c.id ? 'active' : ''}" data-share-chapter="${escape(c.id)}"><b>${c.code}</b> ${escape(c.label)}</button>`,
+    )
+    .join('');
+
+  const summary = shareSummaryText(data, activeShareChapter);
   const encText = encodeURIComponent(summary);
   const shareUrl = encodeURIComponent(window.location.origin);
 
+  const themePills = Object.values(POSTER_THEMES)
+    .map(
+      (t) =>
+        `<button type="button" class="pill-tab theme-pill ${posterTheme === t.id ? 'active' : ''}" data-poster-theme="${escape(t.id)}"><i class="theme-swatch" style="background:linear-gradient(135deg,${t.primary},${t.secondary})"></i>${escape(t.label)}</button>`,
+    )
+    .join('');
+
   openDialog(
-    `<p class="eyebrow">SHARE YOUR SOUNDSTAGE</p>
+    `<p class="eyebrow">SHARE ALL 7 ANIMATED SCREENS</p>
      <h2>Share <em>everywhere.</em></h2>
-     <p class="dialog-intro">Post your vertical 1800 × 3200 recap poster or caption across your favorite social platforms.</p>
+     <p class="dialog-intro">Pick any of your 7 Wrapped screens and color palette, preview its live animation, then export as an Animated Reel or 1800 × 3200 PNG to post on social media.</p>
+     <div class="share-chapters-bar" role="tablist" aria-label="Select Wrapped screen to share">${chapterTabs}</div>
      <div class="share-layout">
        <div class="share-preview-box">
-         <div id="share-preview-wrap" class="share-preview-loading">Rendering 1800 × 3200 poster…</div>
-         <div class="share-mode-row">
-           <button type="button" class="pill-tab active" data-share-mode="final">Full Recap Poster</button>
-           <button type="button" class="pill-tab" data-share-mode="chapter">Current Scene</button>
+         <div id="share-preview-wrap">
+           <canvas id="share-live-canvas" width="540" height="960" aria-label="Animated poster preview"></canvas>
+           <span class="live-reel-tag">${staticMode ? 'STATIC PREVIEW' : 'LIVE ANIMATED'}</span>
          </div>
        </div>
        <div class="share-panel">
+         <div class="share-theme-block">
+           <span class="share-caption-label">Color Theme</span>
+           <div class="share-theme-row">${themePills}</div>
+         </div>
          <label class="share-caption-label">Share caption
            <textarea id="share-caption" rows="3">${escape(summary)}</textarea>
          </label>
          <div class="social-grid">
-           <a class="social-btn whatsapp" href="https://api.whatsapp.com/send?text=${encText}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-           <a class="social-btn x" href="https://twitter.com/intent/tweet?text=${encText}" target="_blank" rel="noopener noreferrer">X / Twitter</a>
-           <a class="social-btn facebook" href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}&quote=${encText}" target="_blank" rel="noopener noreferrer">Facebook</a>
-           <a class="social-btn linkedin" href="https://www.linkedin.com/feed/?shareActive=true&mini=true&text=${encText}" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-           <a class="social-btn telegram" href="https://t.me/share/url?url=${shareUrl}&text=${encText}" target="_blank" rel="noopener noreferrer">Telegram</a>
-           <a class="social-btn reddit" href="https://www.reddit.com/submit?title=${encodeURIComponent(`My ${data.year || ''} Music Unwrapped`)}&text=${encText}" target="_blank" rel="noopener noreferrer">Reddit</a>
-           <button type="button" class="social-btn instagram" data-share-util="instagram">Instagram / Threads</button>
-           <button type="button" class="social-btn native" data-share-util="native">Device Share…</button>
+           <a class="social-btn whatsapp" data-social="whatsapp" href="https://api.whatsapp.com/send?text=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.whatsapp}WhatsApp</a>
+           <a class="social-btn x" data-social="x" href="https://twitter.com/intent/tweet?text=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.x}X / Twitter</a>
+           <a class="social-btn facebook" data-social="facebook" href="https://www.facebook.com/sharer/sharer.php?u=${shareUrl}&quote=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.facebook}Facebook</a>
+           <a class="social-btn linkedin" data-social="linkedin" href="https://www.linkedin.com/feed/?shareActive=true&mini=true&text=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.linkedin}LinkedIn</a>
+           <a class="social-btn telegram" data-social="telegram" href="https://t.me/share/url?url=${shareUrl}&text=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.telegram}Telegram</a>
+           <a class="social-btn reddit" data-social="reddit" href="https://www.reddit.com/submit?title=${encodeURIComponent(`My ${data.year || ''} Music Unwrapped`)}&text=${encText}" target="_blank" rel="noopener noreferrer">${socialBadges.reddit}Reddit</a>
+           <button type="button" class="social-btn instagram" data-share-util="instagram">${socialBadges.instagram}Instagram Reel</button>
+           <button type="button" class="social-btn native" data-share-util="native">${socialBadges.native}Device Share</button>
          </div>
          <div class="share-utils">
+           <button type="button" class="primary" data-share-util="video">${icon('play')} Download Animated Reel</button>
+           <button type="button" class="secondary-button" data-share-util="download">${icon('download')} Download 1800 × 3200 PNG</button>
            <button type="button" class="secondary-button" data-share-util="copy-text">Copy caption</button>
-           <button type="button" class="secondary-button" data-share-util="copy-image">Copy image</button>
-           <button type="button" class="primary" data-share-util="download">${icon('download')} Download PNG</button>
+           <button type="button" class="secondary-button" data-share-util="copy-image">Copy PNG</button>
          </div>
        </div>
      </div>`,
     'share-dialog',
   );
 
+  const modalEl = $('#modal');
   const layout = $('#modal .share-layout');
-  const renderPreview = async (mode) => {
-    const wrap = $('#share-preview-wrap');
-    if (!wrap) return;
-    wrap.textContent = 'Rendering 1800 × 3200 poster…';
+  const chapterBar = $('#modal .share-chapters-bar');
+  const liveCanvas = $('#share-live-canvas');
+  const preloadedImages = await preloadPosterImages(data);
+  const startTime = performance.now();
+
+  const updateSocialLinks = () => {
+    const text = shareSummaryText(data, activeShareChapter);
+    const captionEl = $('#share-caption');
+    if (captionEl) captionEl.value = text;
+    const enc = encodeURIComponent(text);
+    const u = encodeURIComponent(window.location.origin);
+    const links = {
+      whatsapp: `https://api.whatsapp.com/send?text=${enc}`,
+      x: `https://twitter.com/intent/tweet?text=${enc}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}&quote=${enc}`,
+      linkedin: `https://www.linkedin.com/feed/?shareActive=true&mini=true&text=${enc}`,
+      telegram: `https://t.me/share/url?url=${u}&text=${enc}`,
+      reddit: `https://www.reddit.com/submit?title=${encodeURIComponent(`My ${data.year || ''} Music Unwrapped`)}&text=${enc}`,
+    };
+    Object.entries(links).forEach(([k, href]) => {
+      const a = layout?.querySelector(`[data-social="${k}"]`);
+      if (a) a.href = href;
+    });
+  };
+
+  const renderStaticSnapshot = async () => {
+    const chMeta = POSTER_CHAPTERS.find((c) => c.id === activeShareChapter) || POSTER_CHAPTERS[6];
     try {
-      const title = mode === 'chapter' ? chapterTitle : 'Your year, amplified';
-      const blob = await createPoster(data, title);
+      const blob = await createPoster(data, chMeta.title, posterTheme);
       if (activeShareUrl) URL.revokeObjectURL(activeShareUrl);
       activeShareBlob = blob;
       activeShareUrl = URL.createObjectURL(blob);
-      wrap.innerHTML = `<img src="${activeShareUrl}" alt="Recap poster preview" />`;
-    } catch {
-      wrap.textContent = 'Poster preview unavailable.';
-    }
+    } catch { /* ignore */ }
   };
-  await renderPreview('final');
+
+  const paintLoop = (now) => {
+    if (!modalEl?.open || !document.body.contains(liveCanvas)) return;
+    const phase = staticMode ? 0 : ((now - startTime) % 4200) / 4200;
+    renderPosterFrame(liveCanvas, data, activeShareChapter, posterTheme, phase, preloadedImages);
+    if (!staticMode) shareRafId = requestAnimationFrame(paintLoop);
+  };
+  paintLoop(performance.now());
+  modalEl?.addEventListener('close', () => { if (shareRafId) cancelAnimationFrame(shareRafId); }, { once: true });
+  await renderStaticSnapshot();
+
+  chapterBar?.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-share-chapter]');
+    if (!btn) return;
+    activeShareChapter = btn.dataset.shareChapter;
+    chapterBar.querySelectorAll('[data-share-chapter]').forEach((b) => b.classList.toggle('active', b === btn));
+    updateSocialLinks();
+    if (staticMode) renderPosterFrame(liveCanvas, data, activeShareChapter, posterTheme, 0, preloadedImages);
+    await renderStaticSnapshot();
+  });
 
   layout?.addEventListener('click', async (ev) => {
-    const modeBtn = ev.target.closest('[data-share-mode]');
-    if (modeBtn) {
-      layout.querySelectorAll('[data-share-mode]').forEach((b) => b.classList.toggle('active', b === modeBtn));
-      await renderPreview(modeBtn.dataset.shareMode);
+    const themeBtn = ev.target.closest('[data-poster-theme]');
+    if (themeBtn) {
+      posterTheme = themeBtn.dataset.posterTheme;
+      layout.querySelectorAll('[data-poster-theme]').forEach((b) => b.classList.toggle('active', b === themeBtn));
+      if (staticMode) renderPosterFrame(liveCanvas, data, activeShareChapter, posterTheme, 0, preloadedImages);
+      await renderStaticSnapshot();
       return;
     }
     const utilBtn = ev.target.closest('[data-share-util]');
     if (!utilBtn) return;
     const action = utilBtn.dataset.shareUtil;
     const caption = $('#share-caption')?.value || summary;
-    const fileName = `unwrapped-${data.year || 'your-year'}.png`;
+    const chMeta = POSTER_CHAPTERS.find((c) => c.id === activeShareChapter) || POSTER_CHAPTERS[6];
+    const baseName = `unwrapped-${data.year || 'your-year'}-${chMeta.code}-${chMeta.id}`;
 
-    if (action === 'copy-text') {
+    if (action === 'video') {
+      const origHtml = utilBtn.innerHTML;
+      utilBtn.disabled = true;
+      try {
+        const { blob, ext } = await recordAnimatedPoster(data, activeShareChapter, posterTheme, {
+          durationMs: 4200,
+          fps: 30,
+          onProgress: (pct) => { utilBtn.textContent = `Recording ${pct}%…`; },
+        });
+        downloadBlob(blob, `${baseName}.${ext}`);
+        toast(`Screen ${chMeta.code} animated reel downloaded (.${ext})!`);
+      } catch (err) {
+        toast(err.message || 'Could not record animated reel.');
+      } finally {
+        utilBtn.disabled = false;
+        utilBtn.innerHTML = origHtml;
+      }
+    } else if (action === 'copy-text') {
       await navigator.clipboard?.writeText(caption).catch(() => {});
       toast('Share caption copied to clipboard.');
     } else if (action === 'copy-image') {
+      await renderStaticSnapshot();
       if (activeShareBlob && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': activeShareBlob })]);
-          toast('Poster image copied! Paste it into any app.');
+          toast('Poster PNG copied! Paste it into any app.');
           return;
         } catch { /* fallback below */ }
       }
       if (activeShareBlob) {
-        downloadBlob(activeShareBlob, fileName);
+        downloadBlob(activeShareBlob, `${baseName}.png`);
         toast('Clipboard image unsupported here—poster downloaded instead.');
       }
     } else if (action === 'instagram') {
+      utilBtn.disabled = true;
       await navigator.clipboard?.writeText(caption).catch(() => {});
-      if (activeShareBlob) downloadBlob(activeShareBlob, fileName);
-      toast('Story PNG downloaded & caption copied—ready to post on Instagram or Threads!');
-    } else if (action === 'native') {
-      if (activeShareBlob && navigator.share) {
-        const file = new File([activeShareBlob], fileName, { type: 'image/png' });
-        const payload = navigator.canShare?.({ files: [file] }) ? { title: 'My Unwrapped Recap', text: caption, files: [file] } : { title: 'My Unwrapped Recap', text: caption };
-        await navigator.share(payload).catch(() => {});
-      } else {
-        await navigator.clipboard?.writeText(caption).catch(() => {});
-        if (activeShareBlob) downloadBlob(activeShareBlob, fileName);
-        toast('Poster downloaded & caption copied for sharing.');
+      try {
+        const { blob, ext } = await recordAnimatedPoster(data, activeShareChapter, posterTheme, { durationMs: 3600, fps: 30 });
+        downloadBlob(blob, `${baseName}.${ext}`);
+        toast(`Animated Reel (.${ext}) downloaded & caption copied—ready for Instagram / Threads!`);
+      } catch {
+        await renderStaticSnapshot();
+        if (activeShareBlob) downloadBlob(activeShareBlob, `${baseName}.png`);
+        toast('Story PNG downloaded & caption copied—ready to post on Instagram!');
+      } finally {
+        utilBtn.disabled = false;
       }
-    } else if (action === 'download' && activeShareBlob) {
-      downloadBlob(activeShareBlob, fileName);
-      toast('Your 1800 × 3200 poster is ready.');
+    } else if (action === 'native') {
+      utilBtn.disabled = true;
+      try {
+        const { blob, ext, mimeType } = await recordAnimatedPoster(data, activeShareChapter, posterTheme, { durationMs: 3600, fps: 30 });
+        const videoFile = new File([blob], `${baseName}.${ext}`, { type: mimeType });
+        if (navigator.share && navigator.canShare?.({ files: [videoFile] })) {
+          await navigator.share({ title: `My ${data.year || ''} Unwrapped · ${chMeta.label}`, text: caption, files: [videoFile] }).catch(() => {});
+        } else {
+          await navigator.clipboard?.writeText(caption).catch(() => {});
+          downloadBlob(blob, `${baseName}.${ext}`);
+          toast(`Animated Reel (.${ext}) downloaded & caption copied for sharing.`);
+        }
+      } catch {
+        await renderStaticSnapshot();
+        if (activeShareBlob) downloadBlob(activeShareBlob, `${baseName}.png`);
+        toast('Poster PNG downloaded & caption copied.');
+      } finally {
+        utilBtn.disabled = false;
+      }
+    } else if (action === 'download') {
+      await renderStaticSnapshot();
+      if (activeShareBlob) {
+        downloadBlob(activeShareBlob, `${baseName}.png`);
+        toast(`Screen ${chMeta.code} 1800 × 3200 PNG downloaded.`);
+      }
     }
   });
 }
@@ -1320,6 +1549,15 @@ app.addEventListener('click', async (e) => {
       pendingSelections.albums.clear();
       review();
       break;
+    case 'upload-to-fields': {
+      const box = $('#upload-raw-text');
+      if (box?.value?.trim()) data = buildCorrectedUploadRecap(box.value, data);
+      pendingSelections.artists.clear();
+      pendingSelections.tracks.clear();
+      pendingSelections.albums.clear();
+      review();
+      break;
+    }
     case 'search-recap':
       searchRecapDialog();
       break;
@@ -1456,6 +1694,36 @@ app.addEventListener('submit', async (e) => {
   if (e.target.id === 'review-form') {
     e.preventDefault();
     saveReview(e.target);
+    return;
+  }
+  if (e.target.id === 'upload-text-form') {
+    e.preventDefault();
+    const rawText = ($('#upload-raw-text')?.value || '').trim();
+    const errEl = $('#upload-text-error');
+    if (!rawText) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = 'Enter or restore at least one statistic before launching your Wrapped session.';
+      }
+      return;
+    }
+    const updated = buildCorrectedUploadRecap(rawText, data);
+    if (updated.minutes === null && !updated.artists.length && !updated.tracks.length && !updated.albums.length && !updated.genre) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = 'Could not read rankings or totals. Keep headings like "Top Artists", "Top Songs", "Minutes Listened", "Top Genre".';
+      }
+      return;
+    }
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Matching artists & covers…';
+    }
+    data = await discoverArtwork(updated).catch(() => updated);
+    closeDialog();
+    story(data);
+    toast('Your Wrapped session is ready.');
     return;
   }
   if (e.target.id === 'manual-text-form') {

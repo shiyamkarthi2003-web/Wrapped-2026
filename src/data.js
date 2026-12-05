@@ -67,9 +67,53 @@ export function chaptersFor(data) {
   if (data.artists?.length) chapters.push('artists');
   if (data.tracks?.length || data.albums?.length) chapters.push('tracks');
   if (data.genre) chapters.push('genre');
-  if (deriveStats(data.minutes) || data.artists?.length || data.tracks?.length || data.albums?.length || data.genre) chapters.push('identity');
+  if (deriveStats(data.minutes) || data.artists?.length || data.tracks?.length || data.albums?.length || data.genre) {
+    chapters.push('identity');
+  }
+  if (data.genre) chapters.push('aura');
+  if (deriveStats(data.minutes)) chapters.push('milestones');
   chapters.push('final');
   return chapters;
+}
+
+export function derivePersonality(data = {}) {
+  const mins = Number(data.minutes) || 0;
+  const genre = String(data.genre || '').toLowerCase();
+  const topArtist = data.artists?.[0]?.name || 'your #1 artist';
+  if (mins >= 35000) {
+    return {
+      archetype: 'THE TIME TRAVELER',
+      code: 'ETERNAL LISTENER',
+      summary: `With ${mins.toLocaleString()} minutes, music wasn’t background noise—it was your whole atmosphere.`,
+      moods: ['Hypnotic', 'Unstoppable'],
+      traits: [`${Math.round(mins / 60)}h+`, data.genre || 'Soundtrack', topArtist],
+    };
+  }
+  if (/rap|hip|trap|drill/i.test(genre)) {
+    return {
+      archetype: 'THE RHYTHM ARCHITECT',
+      code: 'BEAT LOYALIST',
+      summary: `Driven by heavy cadences and ${topArtist} at #1, you built a year around pure momentum.`,
+      moods: ['Electric', 'Bold'],
+      traits: [data.genre || 'Rap', `${data.artists?.length || 5} Core Artists`, topArtist],
+    };
+  }
+  if (/tamil|kollywood|melody|indian|pop/i.test(genre)) {
+    return {
+      archetype: 'THE SOUNDTRACK LOYALIST',
+      code: 'CINEMATIC HEART',
+      summary: `From ${topArtist} anthems to late-night replays, your year played like an unforgettable film score.`,
+      moods: ['Euphoric', 'Nostalgic'],
+      traits: [data.genre || 'Kollywood', `${data.tracks?.length || 5} Replay Anthems`, topArtist],
+    };
+  }
+  return {
+    archetype: 'THE REPLAY CURATOR',
+    code: 'DEEP LISTENER',
+    summary: `You kept ${topArtist} close and returned to the tracks that defined every chapter of your year.`,
+    moods: ['Focused', 'Vibrant'],
+    traits: [data.genre || 'Your Sound', `${data.artists?.length || 5} Artists`, topArtist],
+  };
 }
 
 function textLines(text) {
@@ -245,4 +289,29 @@ export function parseOcrText(text, words = []) {
   if (data.minutes === null) data.warnings.push('Listening minutes were not detected; time-based chapters are omitted.');
   if (!data.artists.length && !data.tracks.length && !data.genre && data.minutes === null) data.warnings.push('No supported music statistics could be read. Try a clearer, uncropped screenshot or correct the detected text.');
   return data;
+}
+
+/** Formats an extracted or normalized recap into editable structured text. */
+export function formatRecapAsText(recap) {
+  const r = normalizeRecap(recap || {});
+  const lines = [];
+  if (r.year) lines.push(`Wrapped ${r.year}`, '');
+  if (r.artists.length) {
+    lines.push('Top Artists');
+    r.artists.forEach((a) => lines.push(`${a.rank} ${a.name}`));
+    lines.push('');
+  }
+  if (r.tracks.length) {
+    lines.push('Top Songs');
+    r.tracks.forEach((t) => lines.push(`${t.rank} ${t.name}`));
+    lines.push('');
+  }
+  if (r.albums.length) {
+    lines.push('Top Albums');
+    r.albums.forEach((al) => lines.push(`${al.rank} ${al.name}`));
+    lines.push('');
+  }
+  if (r.minutes !== null) lines.push(`Minutes Listened: ${r.minutes.toLocaleString()}`);
+  if (r.genre) lines.push(`Top Genre: ${r.genre}`);
+  return lines.join('\n').trim();
 }
