@@ -65,7 +65,8 @@ export function chaptersFor(data) {
   const chapters = ['opening'];
   if (deriveStats(data.minutes)) chapters.push('time');
   if (data.artists?.length) chapters.push('artists');
-  if (data.tracks?.length || data.albums?.length) chapters.push('tracks');
+  if (data.tracks?.length) chapters.push('tracks');
+  if (data.albums?.length) chapters.push('albums');
   if (data.genre) chapters.push('genre');
   if (deriveStats(data.minutes) || data.artists?.length || data.tracks?.length || data.albums?.length || data.genre) {
     chapters.push('identity');

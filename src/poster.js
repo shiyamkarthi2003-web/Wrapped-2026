@@ -96,6 +96,7 @@ const chapterIds = {
   'The time you gave': 'time',
   'Your sound universe': 'artists',
   'The replay vault': 'tracks',
+  'Your top albums': 'albums',
   'Your genre universe': 'genre',
   'The sound identity': 'identity',
   'Your listening personality': 'identity',
@@ -739,11 +740,12 @@ function chapterPoster(ctx, id, data, images, used, theme, phase = 0) {
       drawText(ctx, 'LISTENING TIME UNAVAILABLE', 155, 1240, 1490, 110, { color: theme.primary, maxLines: 2 });
     }
     drawEqualizerStrip(ctx, theme, data, 105, 1820, 1590, 1180, phase);
-  } else if (id === 'artists' || id === 'tracks') {
+  } else if (id === 'artists' || id === 'tracks' || id === 'albums') {
     const isTrack = id === 'tracks';
-    const items = (isTrack ? data.tracks : data.artists).slice(0, 5);
-    const kind = isTrack ? 'track' : 'artist';
-    drawText(ctx, isTrack ? 'THE REPLAY VAULT.' : 'YOUR SOUND UNIVERSE.', 105, 420, 1590, 145, {
+    const isAlbum = id === 'albums';
+    const items = (isAlbum ? data.albums : isTrack ? data.tracks : data.artists).slice(0, 5);
+    const kind = isAlbum ? 'album' : isTrack ? 'track' : 'artist';
+    drawText(ctx, isAlbum ? 'TOP ALBUMS.' : isTrack ? 'THE REPLAY VAULT.' : 'YOUR SOUND UNIVERSE.', 105, 420, 1590, 145, {
       color: titleGrad,
       weight: 900,
       family: "'Barlow Condensed', Arial, sans-serif",

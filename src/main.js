@@ -48,6 +48,7 @@ const labels = {
   time: 'The time you gave',
   artists: 'Your sound universe',
   tracks: 'The replay vault',
+  albums: 'Your top albums',
   genre: 'Your genre universe',
   identity: 'Your listening personality',
   aura: 'Your audio aura',
@@ -60,6 +61,7 @@ const descriptions = {
   time: 'A little time. A whole other world.',
   artists: 'The voices that became your world.',
   tracks: 'Some songs were worth coming back to.',
+  albums: 'The records you lived inside.',
   genre: 'The energy running through it all.',
   identity: 'Your listening archetype, shaped by your year.',
   aura: 'The moods and colors behind every track.',
@@ -441,6 +443,26 @@ function mainScene(id) {
       </div>`;
   }
 
+  if (id === 'albums') {
+    const items = data.albums || [];
+    return `<section class="scene tracks-stage">
+      <div class="tracks-copy">
+        <p class="eyebrow motion">TOP ALBUMS</p>
+        <h1 class="motion">Records you<br><em>lived inside.</em></h1>
+        <p class="support motion">${items.length === 1 ? 'One album stood out from your listening.' : `All ${items.length} albums from your recap, front and center.`}</p>
+      </div>
+      <div class="track-list">${items.map((a, i) => `
+        <div class="track-row motion ${i === 0 ? 'lead' : ''}">
+          <div class="track-art">${artMarkup(a, 'album')}</div>
+          <div class="track-meta">
+            <span class="rank">${String(a.rank || i + 1).padStart(2, '0')}</span>
+            <strong>${escape(a.name)}</strong>
+            <span>${escape(a.artist || a.subtitle || 'Album')}</span>
+          </div>
+        </div>`).join('')}
+      </div>
+    </section>`;
+  }
   if (id === 'genre') {
     const bars = Array.from({ length: 20 }, (_, i) => `<i style="--d:${(i * 0.08).toFixed(2)}s;--s:${35 + ((i * 29) % 60)}%"></i>`).join('');
     return `
@@ -622,6 +644,9 @@ function choreographScene(id, target) {
       tl.from(vinyl, { x: -35, opacity: 0, duration: 0.85, ease: 'power2.out' }, 0.55)
         .to(vinyl, { rotation: 360, duration: 11, ease: 'none' }, 0.65);
     }
+  } else if (id === 'albums') {
+    tl.from('.tracks-copy .motion', { y: 40, opacity: 0, stagger: 0.1, duration: 0.85, ease: 'power3.out' }, 0.08)
+      .from('.track-row', { x: 45, opacity: 0, stagger: 0.09, duration: 0.8, ease: 'power3.out' }, 0.2);
   } else if (id === 'genre') {
     tl.from('.genre-bars i', { scaleY: 0.08, opacity: 0, stagger: 0.03, duration: 0.85, ease: 'power2.out' }, 0.08)
       .from('.genre-echo', { scale: 1.5, opacity: 0, stagger: 0.16, duration: 1.2, ease: 'power2.out' }, 0.08)
